@@ -1,9 +1,17 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { sendPasswordResetEmail } from './mailer.js';
 import {
   createUser,
   findUserByEmail,
   createSession,
   userForSession,
-  endSession
+  endSession,
+  savePasswordReset,
+  findPasswordReset,
+  markPasswordResetUsed,
+  clearPasswordResets,
+  updatePassword,
+  deleteSessionsForUser
 } from './db.js';
 
 export const COOKIE = 'cm_session';
@@ -128,4 +136,76 @@ export async function handleLogin(req) {
 
 export function handleLogout(req) {
   return json({ ok: true }, 200, { 'set-cookie': clearSession(req) });
+}
+
+const RESET_MINUTES = 60;
+
+function resetBaseUrl(req) {
+  const configured = (process.env.PUBLIC_URL || '').trim().replace(/\/+$/, '');
+  if (configured) return configured;
+  const url = new URL(req.url);
+  const proto = (req.headers.get('x-forwarded-proto') || url.protocol.replace(':', '')).split(',')[0].trim();
+  const host = req.headers.get('x-forwarded-host') || req.headers.get('host') || url.host;
+  return proto + '://' + host;
+}
+
+function hashToken(token) {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+// Always answers the same way, so the page cannot be used to find out which
+// emails have an account.
+export async function handleForgot(req) {
+  let body;
+  try {
+    body = await readJson(req);
+  } catch (e) {
+    return json({ error: 'Enter valid details.' }, 400);
+  }
+  const email = normaliseEmail(body.email);
+  if (!email) return json({ error: 'Enter a valid email address.' }, 400);
+
+  const user = findUserByEmail(email);
+  if (user) {
+    const token = randomBytes(32).toString('hex');
+    const expiresAt = Date.now() + RESET_MINUTES * 60000;
+    savePasswordReset(hashToken(token), user.id, expiresAt);
+    const link = resetBaseUrl(req) + '/reset-password.html?token=' + token;
+    try {
+      await sendPasswordResetEmail(user.email, link);
+    } catch (e) {
+      console.error('[mail] Could not send the reset email:', e.message);
+    }
+  }
+  return json({ ok: true });
+}
+
+export async function handleReset(req) {
+  let body;
+  try {
+    body = await readJson(req);
+  } catch (e) {
+    return json({ error: 'Enter valid details.' }, 400);
+  }
+  const token = String(body.token || '').trim();
+  const password = String(body.password || '');
+
+  if (!/^[a-f0-9]{64}$/.test(token)) {
+    return json({ error: 'This link is not valid. Ask for a new one.' }, 400);
+  }
+  if (password.length < 8) return json({ error: 'Use a password of 8 characters or more.' }, 400);
+  if (password.length > 200) return json({ error: 'That password is too long.' }, 400);
+
+  const row = findPasswordReset(hashToken(token));
+  if (!row || row.used_at || row.expires_at < Date.now()) {
+    return json({ error: 'This link has expired. Ask for a new one.' }, 400);
+  }
+
+  const passHash = await Bun.password.hash(password);
+  updatePassword(row.user_id, passHash);
+  markPasswordResetUsed(row.token_hash);
+  clearPasswordResets(row.user_id);
+  // A reset signs the account out everywhere else.
+  deleteSessionsForUser(row.user_id);
+  return json({ ok: true });
 }

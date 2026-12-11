@@ -35,6 +35,29 @@ is not in git.
 | GET | `/api/me` | Current user |
 | GET | `/api/data` | Cheques, trash and settings for the user |
 | PUT | `/api/data` | Save cheques, trash and settings |
+| POST | `/api/auth/forgot` | Send a password reset link |
+| POST | `/api/auth/reset` | Set a new password with the link token |
+
+## Password reset email
+
+The forgot-password flow sends email with [Resend](https://resend.com). Create
+a free account, then set these variables (Bun reads `web/.env`):
+
+| Variable | What it is |
+| --- | --- |
+| `PUBLIC_URL` | Public address of the site, for example `https://cheques.example.com`. It is used in the email link. |
+| `RESEND_API_KEY` | API key from <https://resend.com/api-keys>. |
+| `EMAIL_FROM` | Sender, for example `Cheque Manager <no-reply@yourdomain.com>`. |
+
+See `.env.example` for a ready template.
+
+Without `RESEND_API_KEY` the server prints the reset link to its console, so
+the flow works on your machine. Until you verify a domain in Resend, keep the
+test sender `onboarding@resend.dev`: Resend then delivers only to the email
+address of your own Resend account.
+
+Reset links work for 1 hour and once only. A reset signs the account out on all
+devices and lets the user log in with the new password.
 
 ## Safe sync
 

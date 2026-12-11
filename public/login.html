@@ -28,6 +28,7 @@
   .tab { border: 0; background: transparent; border-radius: 9px; padding: 9px 0; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--muted); }
   .tab.active { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(16,24,38,0.1); }
   label { display: block; margin-bottom: 12px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  label[hidden] { display: none; }
   input {
     display: block; width: 100%; margin-top: 5px; padding: 12px; font: inherit; font-size: 15px;
     color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; outline: none;
@@ -40,6 +41,10 @@
   .submit:disabled { opacity: 0.6; }
   .error { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: #FDE8E8; color: #8F1D1D; font-size: 13px; line-height: 1.4; }
   .error[hidden] { display: none; }
+  .notice { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: #E3F7EF; color: #0A5C42; font-size: 13px; line-height: 1.4; }
+  .notice[hidden] { display: none; }
+  .forgot { margin: -4px 0 14px; text-align: right; font-size: 12.5px; }
+  .forgot a { color: var(--accent); font-weight: 600; text-decoration: none; }
   .points { list-style: none; padding: 0; margin: 18px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.6; }
   .points li { display: flex; gap: 8px; }
   .points li::before { content: "✓"; color: var(--accent); font-weight: 700; }
@@ -66,6 +71,7 @@
       <button class="tab" id="tabLogin" type="button">Log in</button>
     </div>
 
+    <p class="notice" id="notice" hidden>Password changed. Log in with your new password.</p>
     <p class="error" id="error" hidden></p>
 
     <form id="authForm" novalidate>
@@ -78,6 +84,7 @@
       <label>Password
         <input id="password" type="password" autocomplete="new-password" placeholder="At least 8 characters" required />
       </label>
+      <p class="forgot"><a href="/forgot-password.html">Forgot your password?</a></p>
       <button class="submit" id="submitBtn" type="submit">Create account</button>
     </form>
 
@@ -156,7 +163,9 @@
     });
   });
 
-  if (new URLSearchParams(window.location.search).get('mode') === 'login') setMode('login');
+  var params = new URLSearchParams(window.location.search);
+  if (params.get('mode') === 'login' || params.get('reset') === '1') setMode('login');
+  if (params.get('reset') === '1') $('notice').hidden = false;
 })();
 </script>
 </body>

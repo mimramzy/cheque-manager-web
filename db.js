@@ -26,6 +26,13 @@ db.exec(`
     updated_at INTEGER NOT NULL,
     version INTEGER NOT NULL DEFAULT 0
   );
+  CREATE TABLE IF NOT EXISTS password_resets (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    used_at INTEGER NOT NULL DEFAULT 0
+  );
 `);
 
 // Add the version column to databases created before sync checks.
@@ -50,6 +57,15 @@ const upsertStore = db.query(
   `INSERT INTO stores (user_id, data, updated_at, version) VALUES (?1, ?2, ?3, ?4)
    ON CONFLICT(user_id) DO UPDATE SET data = ?2, updated_at = ?3, version = ?4`
 );
+const insertReset = db.query(
+  'INSERT INTO password_resets (token_hash, user_id, created_at, expires_at) VALUES (?1, ?2, ?3, ?4)'
+);
+const resetRow = db.query('SELECT * FROM password_resets WHERE token_hash = ?1');
+const useReset = db.query('UPDATE password_resets SET used_at = ?2 WHERE token_hash = ?1');
+const clearResets = db.query('DELETE FROM password_resets WHERE user_id = ?1');
+const pruneResets = db.query('DELETE FROM password_resets WHERE expires_at < ?1');
+const setPassword = db.query('UPDATE users SET pass_hash = ?2 WHERE id = ?1');
+const dropUserSessions = db.query('DELETE FROM sessions WHERE user_id = ?1');
 
 export function createUser(email, name, passHash) {
   const id = crypto.randomUUID();
@@ -84,6 +100,32 @@ export function userForSession(token) {
 
 export function endSession(token) {
   if (token) dropSession.run(token);
+}
+
+export function savePasswordReset(tokenHash, userId, expiresAt) {
+  const now = Date.now();
+  pruneResets.run(now);
+  insertReset.run(tokenHash, userId, now, expiresAt);
+}
+
+export function findPasswordReset(tokenHash) {
+  return resetRow.get(tokenHash) || null;
+}
+
+export function markPasswordResetUsed(tokenHash) {
+  useReset.run(tokenHash, Date.now());
+}
+
+export function clearPasswordResets(userId) {
+  clearResets.run(userId);
+}
+
+export function updatePassword(userId, passHash) {
+  setPassword.run(userId, passHash);
+}
+
+export function deleteSessionsForUser(userId) {
+  dropUserSessions.run(userId);
 }
 
 function parseStored(raw) {

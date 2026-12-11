@@ -5,6 +5,8 @@ import {
   handleSignup,
   handleLogin,
   handleLogout,
+  handleForgot,
+  handleReset,
   readJson
 } from './auth.js';
 import { getStore, saveStore } from './db.js';
@@ -93,6 +95,31 @@ function tooManyAttempts(ip) {
   return rec.count >= MAX_TRIES;
 }
 
+const resetAsked = new Map();
+const RESET_WINDOW = 15 * 60 * 1000;
+const RESET_MAX = 5;
+
+// At most 5 reset emails per IP in 15 minutes.
+function resetTooOften(ip) {
+  const rec = resetAsked.get(ip);
+  if (!rec) return false;
+  if (Date.now() - rec.at > RESET_WINDOW) {
+    resetAsked.delete(ip);
+    return false;
+  }
+  return rec.count >= RESET_MAX;
+}
+
+function noteResetAsked(ip) {
+  const rec = resetAsked.get(ip) || { at: Date.now(), count: 0 };
+  if (Date.now() - rec.at > RESET_WINDOW) {
+    rec.at = Date.now();
+    rec.count = 0;
+  }
+  rec.count++;
+  resetAsked.set(ip, rec);
+}
+
 function noteAttempt(ip, failed) {
   const rec = attempts.get(ip) || { at: Date.now(), count: 0 };
   if (Date.now() - rec.at > WINDOW) {
@@ -118,6 +145,16 @@ async function api(req, pathname) {
     const res = await handleLogin(req);
     noteAttempt(ip, res.status >= 400);
     return res;
+  }
+
+  if (pathname === '/api/auth/forgot' && req.method === 'POST') {
+    if (resetTooOften(ip)) return json({ ok: true });
+    noteResetAsked(ip);
+    return handleForgot(req);
+  }
+
+  if (pathname === '/api/auth/reset' && req.method === 'POST') {
+    return handleReset(req);
   }
 
   if (pathname === '/api/auth/logout' && req.method === 'POST') {
