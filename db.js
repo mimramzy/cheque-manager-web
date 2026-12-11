@@ -23,9 +23,16 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS stores (
     user_id TEXT PRIMARY KEY,
     data TEXT NOT NULL,
-    updated_at INTEGER NOT NULL
+    updated_at INTEGER NOT NULL,
+    version INTEGER NOT NULL DEFAULT 0
   );
 `);
+
+// Add the version column to databases created before sync checks.
+const storeColumns = db.query('PRAGMA table_info(stores)').all().map((c) => c.name);
+if (storeColumns.indexOf('version') === -1) {
+  db.exec('ALTER TABLE stores ADD COLUMN version INTEGER NOT NULL DEFAULT 0');
+}
 
 const userByEmail = db.query('SELECT * FROM users WHERE email = ?1');
 const userById = db.query('SELECT * FROM users WHERE id = ?1');
@@ -40,8 +47,8 @@ const dropSession = db.query('DELETE FROM sessions WHERE token = ?1');
 const dropExpired = db.query('DELETE FROM sessions WHERE expires_at < ?1');
 const storeRow = db.query('SELECT * FROM stores WHERE user_id = ?1');
 const upsertStore = db.query(
-  `INSERT INTO stores (user_id, data, updated_at) VALUES (?1, ?2, ?3)
-   ON CONFLICT(user_id) DO UPDATE SET data = ?2, updated_at = ?3`
+  `INSERT INTO stores (user_id, data, updated_at, version) VALUES (?1, ?2, ?3, ?4)
+   ON CONFLICT(user_id) DO UPDATE SET data = ?2, updated_at = ?3, version = ?4`
 );
 
 export function createUser(email, name, passHash) {
@@ -79,20 +86,35 @@ export function endSession(token) {
   if (token) dropSession.run(token);
 }
 
-export function getStore(userId) {
-  const row = storeRow.get(userId);
-  if (!row) return { data: null, updatedAt: 0 };
-  let data = null;
+function parseStored(raw) {
   try {
-    data = JSON.parse(row.data);
+    return JSON.parse(raw);
   } catch (e) {
-    data = null;
+    return null;
   }
-  return { data, updatedAt: row.updated_at };
 }
 
-export function saveStore(userId, data) {
+export function getStore(userId) {
+  const row = storeRow.get(userId);
+  if (!row) return { data: null, updatedAt: 0, version: 0 };
+  return { data: parseStored(row.data), updatedAt: row.updated_at, version: row.version };
+}
+
+// The client sends the version it last saw. A different version means another
+// device saved in between, so the write is refused instead of overwriting it.
+export function saveStore(userId, data, baseVersion) {
+  const row = storeRow.get(userId);
+  const current = row ? row.version : 0;
+  if (baseVersion !== current) {
+    return {
+      ok: false,
+      version: current,
+      updatedAt: row ? row.updated_at : 0,
+      data: row ? parseStored(row.data) : null
+    };
+  }
   const now = Date.now();
-  upsertStore.run(userId, JSON.stringify(data), now);
-  return now;
+  const version = current + 1;
+  upsertStore.run(userId, JSON.stringify(data), now, version);
+  return { ok: true, version, updatedAt: now };
 }

@@ -36,6 +36,14 @@ is not in git.
 | GET | `/api/data` | Cheques, trash and settings for the user |
 | PUT | `/api/data` | Save cheques, trash and settings |
 
+## Safe sync
+
+Every save sends the data version that the page loaded. The server keeps a
+version number per account and refuses a save when another device saved in
+between (HTTP 409). The page then shows a warning with two choices: load the
+server data, or keep the local changes after a confirmation. An older tab can
+no longer erase newer cheques without asking.
+
 ## Deploy
 
 The server is one Bun process with a SQLite file. Put it on any host that runs

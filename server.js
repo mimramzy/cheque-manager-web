@@ -68,6 +68,8 @@ function appPage(user) {
   const boot =
     '<script>window.__CM_USER__=' +
     bootJson({ email: user.email, name: user.name }) +
+    ';window.__CM_VERSION__=' +
+    store.version +
     ';window.__CM_DATA__=' +
     bootJson(store.data) +
     ';</script>';
@@ -133,7 +135,7 @@ async function api(req, pathname) {
     if (!user) return json({ error: 'Not signed in.' }, 401);
     if (req.method === 'GET') {
       const store = getStore(user.id);
-      return json({ data: store.data, updatedAt: store.updatedAt });
+      return json({ data: store.data, updatedAt: store.updatedAt, version: store.version });
     }
     if (req.method === 'PUT') {
       let body;
@@ -147,8 +149,24 @@ async function api(req, pathname) {
         return json({ error: 'Bad data.' }, 400);
       }
       if (data.items.length > 20000) return json({ error: 'Too many cheques.' }, 400);
-      const updatedAt = saveStore(user.id, data);
-      return json({ ok: true, updatedAt });
+      const baseVersion = Number(body.baseVersion);
+      if (!Number.isInteger(baseVersion) || baseVersion < 0) {
+        return json({ error: 'Send the version of the copy you have.' }, 400);
+      }
+      const result = saveStore(user.id, data, baseVersion);
+      if (!result.ok) {
+        return json(
+          {
+            conflict: true,
+            error: 'Another device saved newer changes.',
+            version: result.version,
+            updatedAt: result.updatedAt,
+            data: result.data
+          },
+          409
+        );
+      }
+      return json({ ok: true, version: result.version, updatedAt: result.updatedAt });
     }
     return json({ error: 'Method not allowed.' }, 405);
   }
