@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#F5F7FA" />
+<title>Cheque Manager</title>
+<link rel="stylesheet" href="app.css" />
+</head>
+<body>
+
+<!-- Lock screen -->
+<div class="lock-screen" id="lockScreen" hidden>
+  <div class="lock-card">
+    <div class="lock-icon">
+      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>
+      </svg>
+    </div>
+    <h2 data-i18n="lockTitle">Cheque Manager is locked</h2>
+    <p class="hint" data-i18n="lockHint">Enter your PIN to continue.</p>
+    <input id="lockPin" class="pin-input" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="PIN" data-i18n-ph="pinPh" />
+    <p class="form-error" id="lockError" hidden></p>
+    <button class="primary-btn" id="unlockBtn" data-i18n="unlock">Unlock</button>
+    <button class="text-btn" id="bioBtn" hidden data-i18n="useBiometric">Use fingerprint</button>
+  </div>
+</div>
+
+<div class="app">
+  <header class="topbar">
+    <div class="topbar-row">
+      <div>
+        <p class="eyebrow" id="eyebrow" data-i18n="appName">Cheque Manager</p>
+        <h1 class="outstanding" id="outstanding">—</h1>
+        <p class="outstanding-sub" id="outstandingSub">No cheques yet</p>
+        <p class="outstanding-sub receivable" id="receivableLine" hidden></p>
+        <p class="outstanding-sub" id="consolidatedLine" hidden></p>
+      </div>
+      <div class="header-actions">
+        <button class="add-btn" id="addBtn" aria-label="New cheque" data-i18n-aria="newCheque">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+            <path d="M12 5v14M5 12h14"/>
+          </svg>
+        </button>
+        <button class="icon-btn" id="settingsBtn" aria-label="Settings" data-i18n-aria="settings">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+            <circle cx="12" cy="12" r="3.2"/>
+            <path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="dash" id="dash">
+      <button type="button" class="stat" data-dash="due7" aria-pressed="false">
+        <span class="stat-label" data-i18n="statDueLabel">Due 7 days</span>
+        <span class="stat-value" id="statDueSoon">—</span>
+      </button>
+      <button type="button" class="stat" data-dash="overdue" aria-pressed="false">
+        <span class="stat-label" data-i18n="statOverdueLabel">Overdue</span>
+        <span class="stat-value warn" id="statOverdue">—</span>
+      </button>
+      <button type="button" class="stat" data-dash="cleared" aria-pressed="false">
+        <span class="stat-label" data-i18n="statClearedLabel">Cleared</span>
+        <span class="stat-value ok" id="statCleared">—</span>
+      </button>
+      <button type="button" class="stat" data-dash="next30" aria-pressed="false">
+        <span class="stat-label" data-i18n="next30">Next 30 days</span>
+        <span class="stat-value money" id="fc30">—</span>
+      </button>
+      <button type="button" class="stat" data-dash="next60" aria-pressed="false">
+        <span class="stat-label" data-i18n="next60">Next 60 days</span>
+        <span class="stat-value money" id="fc60">—</span>
+      </button>
+      <button type="button" class="stat" data-dash="next90" aria-pressed="false">
+        <span class="stat-label" data-i18n="next90">Next 90 days</span>
+        <span class="stat-value money" id="fc90">—</span>
+      </button>
+    </div>
+
+    <div class="breakdown" id="currencyBreakdown"></div>
+  </header>
+
+  <main class="content">
+    <div class="search-wrap">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>
+      </svg>
+      <input id="search" type="search" placeholder="Search partner, bank or number" data-i18n-ph="searchPh" autocomplete="off" />
+      <button class="clear-search" id="clearSearch" aria-label="Clear search" data-i18n-aria="clearSearch" hidden>✕</button>
+    </div>
+
+    <div class="seg" id="dirFilter" role="tablist">
+      <button type="button" class="seg-btn active" role="tab" data-dir="all" data-i18n="dirAll">All cheques</button>
+      <button type="button" class="seg-btn" role="tab" data-dir="out" data-i18n="dirOut">Issued</button>
+      <button type="button" class="seg-btn" role="tab" data-dir="in" data-i18n="dirIn">Received</button>
+    </div>
+
+    <div class="chips" id="chips">
+      <button class="chip" data-filter="pending" data-i18n="pending">Pending</button>
+      <button class="chip" data-filter="overdue" data-i18n="overdue">Overdue</button>
+      <button class="chip" data-filter="cleared" data-i18n="cleared">Cleared</button>
+      <button class="chip" data-filter="bounced" data-i18n="bounced">Bounced</button>
+      <button class="chip" data-filter="cancelled" data-i18n="cancelled">Cancelled</button>
+      <button class="chip active" data-filter="all" data-i18n="all">All</button>
+    </div>
+
+    <div class="sort-row">
+      <label class="sort-label" for="sortSelect" data-i18n="sort">Sort</label>
+      <select id="sortSelect" class="sort-select">
+        <option value="due-asc" data-i18n="sortDueAsc">Due date (earlier)</option>
+        <option value="due-desc" data-i18n="sortDueDesc">Due date (later)</option>
+        <option value="number-asc" data-i18n="sortNumberAsc">Cheque # (low to high)</option>
+        <option value="number-desc" data-i18n="sortNumberDesc">Cheque # (high to low)</option>
+        <option value="amount-asc" data-i18n="sortAmountAsc">Amount (low to high)</option>
+        <option value="amount-desc" data-i18n="sortAmountDesc">Amount (high to low)</option>
+      </select>
+      <button class="filters-btn" id="filtersBtn">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+          <path d="M4 6h16M7 12h10M10 18h4"/>
+        </svg>
+        <span data-i18n="filters">Filters</span>
+        <span class="filter-badge" id="filterBadge" hidden></span>
+      </button>
+      <button class="filters-btn" id="calendarBtn">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+          <rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/>
+        </svg>
+        <span data-i18n="calendar">Calendar</span>
+      </button>
+    </div>
+    <div class="filter-chips" id="activeFilters" hidden></div>
+    <div class="list-bar">
+      <p class="list-meta" id="listMeta"></p>
+      <button class="filters-btn save-pdf-btn" id="savePdf">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/>
+        </svg>
+        <span data-i18n="savePdf">Save PDF</span>
+      </button>
+      <button class="filters-btn share-pdf-btn" id="sharePdf">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 16V4"/><path d="M8 8l4-4 4 4"/><path d="M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5"/>
+        </svg>
+        <span data-i18n="sharePdf">Share PDF</span>
+      </button>
+    </div>
+    <div id="list" class="list"></div>
+
+    <details class="guide-block" id="guideBlock">
+      <summary>How to use Cheque Manager</summary>
+      <div class="guide-content">
+        <p>Cheque Manager is a web app for tracking issued and received cheques. Your cheques are saved to your account and appear on every device you sign in on. You can export or back up your data at any time.</p>
+        <h3>Recording a cheque</h3>
+        <p>Tap the + button at the top right to add a cheque. Enter the partner or customer, amount, currency, cheque number, bank, issue date and due (cash) date. Choose whether the cheque is Issued (you wrote it) or Received (a customer gave it to you). Add notes or a photo of the cheque if needed, then Save.</p>
+        <h3>Statuses</h3>
+        <p>Each cheque has a status: Pending, Overdue (automatically derived when a pending cheque passes its due date), Cleared, Bounced or Cancelled. Tap the status pill on any cheque card to change its status without opening the edit page. When marking a cheque as Bounced, you will be asked for a bounce reason.</p>
+        <h3>Filtering and sorting</h3>
+        <p>Use the status chips (Pending, Overdue, Cleared, Bounced, Cancelled, All) and the direction tabs (All cheques, Issued, Received) to filter the list. Sort by due date, cheque number or amount. The search box finds partners, banks and cheque numbers. The Filters button adds bank, date range and amount range filters.</p>
+        <h3>Reminders</h3>
+        <p>The dashboard shows what is due in the next 7, 30, 60 and 90 days. Tap a box to see those cheques. Each cheque card shows the days left until its due date.</p>
+        <h3>Reports and PDFs</h3>
+        <p>Use “Save PDF” to save a summary report of the currently sorted cheques to your device, or “Share PDF” to send it to another app. The report includes totals, overdue and outstanding amounts, and a table of cheques with a sequence number, date and status. You can set your business name in Settings so it appears on the report.</p>
+        <h3>Backup and restore</h3>
+        <p>Automatic daily backups are always on. You can also back up now, export as JSON, encrypted backup or CSV, share a statement, or import from a file. Deleted cheques are kept in “Recently deleted” for recovery. Your data is stored in your account.</p>
+        <h3>App lock</h3>
+        <p>Set a PIN in Settings to require authentication before opening the app. You can also use fingerprint unlock if your device supports it.</p>
+        <h3>Frequently asked questions</h3>
+        <p><strong>Where is my data?</strong> In your account on this server. Only you can see it after you log in.</p>
+        <p><strong>Can I use multiple currencies?</strong> Yes. Choose a default currency in Settings and each cheque can use its own currency from the full ISO currency list. Exchange rates can be entered in Settings for combined totals.</p>
+        <p><strong>What happens if a cheque bounces?</strong> Mark it as Bounced and enter a reason. The reason is saved with the cheque and recorded in its history.</p>
+        <p><strong>How do I delete everything?</strong> Use “Delete all cheques” in Settings. Deleted items remain in “Recently deleted” until you clear them.</p>
+      </div>
+    </details>
+  </main>
+
+  <footer class="app-footer">
+    <p class="account-line"><span id="accountEmail">—</span> <button class="link-btn" id="signOut" type="button">Sign out</button> <span class="sync-state" id="syncState"></span></p>
+    <div class="footer-links">
+      <a href="#privacy" id="linkPrivacy">Privacy Policy</a>
+      <a href="#terms" id="linkTerms">Terms of Service</a>
+      <a href="#about" id="linkAbout">About</a>
+      <a href="#help" id="linkHelp">Help</a>
+    </div>
+    <p class="footer-copy">Cheque Manager · your cheques sync to every device you sign in on</p>
+  </footer>
+</div>
+
+<!-- Cheque form sheet -->
+<div class="sheet-overlay" id="formOverlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true">
+    <div class="sheet-head">
+      <button class="text-btn" id="formCancel" data-i18n="cancel">Cancel</button>
+      <p class="sheet-title" id="formTitle">New cheque</p>
+      <div class="head-actions">
+        <button class="text-btn danger" id="deleteBtn" data-i18n="deleteCheque" hidden>Delete</button>
+      </div>
+    </div>
+    <div class="sheet-body">
+      <div class="seg dir-seg" id="dirSeg" role="tablist">
+        <button type="button" class="seg-btn active" role="tab" data-dir="out" data-i18n="dirOutLong">Issued</button>
+        <button type="button" class="seg-btn" role="tab" data-dir="in" data-i18n="dirInLong">Received</button>
+      </div>
+      <label class="field">
+        <span id="partnerLabel" data-i18n="partner">Supplier *</span>
+        <input id="fPartner" type="text" placeholder="Who is this cheque for?" data-i18n-ph="partnerPh" list="partnerList" autocomplete="off" />
+        <datalist id="partnerList"></datalist>
+      </label>
+      <div class="field-row">
+        <label class="field grow">
+          <span data-i18n="amount">Amount *</span>
+          <input id="fAmount" type="text" inputmode="decimal" placeholder="0.00" />
+        </label>
+        <label class="field narrow">
+          <span data-i18n="currency">Currency</span>
+          <select id="fCurrency"></select>
+        </label>
+      </div>
+      <p class="hint" id="amountWords" hidden></p>
+      <div class="field-row">
+        <label class="field grow">
+          <span data-i18n="chequeNumber">Cheque number</span>
+          <input id="fNumber" type="text" inputmode="numeric" placeholder="e.g. 100234" data-i18n-ph="chequeNumberPh" />
+        </label>
+        <label class="field grow">
+          <span data-i18n="bank">Bank</span>
+          <input id="fBank" type="text" placeholder="Bank name" data-i18n-ph="bankPh" list="bankList" autocomplete="off" />
+          <datalist id="bankList"></datalist>
+        </label>
+      </div>
+      <div class="field-row">
+        <label class="field grow">
+          <span data-i18n="issueDate">Issue date</span>
+          <input id="fIssueDate" type="date" />
+        </label>
+        <label class="field grow">
+          <span data-i18n="dueDate">Cash / due date</span>
+          <input id="fDueDate" type="date" />
+        </label>
+      </div>
+      <label class="field">
+        <span data-i18n="status">Status</span>
+        <select id="fStatus">
+          <option value="pending" data-i18n="pending">Pending</option>
+          <option value="cleared" data-i18n="cleared">Cleared</option>
+          <option value="bounced" data-i18n="bounced">Bounced</option>
+          <option value="cancelled" data-i18n="cancelled">Cancelled</option>
+        </select>
+      </label>
+      <label class="field" id="bounceField" hidden>
+        <span data-i18n="bounceReason">Bounce reason</span>
+        <input id="fBounceReason" type="text" placeholder="e.g. insufficient funds" data-i18n-ph="bounceReasonPh" />
+      </label>
+
+      <div class="photo-wrap">
+        <div class="photo-preview" id="photoPreview" hidden>
+          <img id="photoImg" alt="Cheque photo" />
+          <button class="photo-remove" id="photoRemove" type="button" aria-label="Remove photo">✕</button>
+        </div>
+        <button class="list-btn" id="photoCamera" type="button">
+          <span data-i18n="takePhoto">Cheque Image</span><span class="chev">›</span>
+        </button>
+        <input type="file" id="photoInput" accept="image/*" hidden />
+      </div>
+
+      <label class="field">
+        <span data-i18n="notes">Notes</span>
+        <textarea id="fNotes" rows="2" placeholder="Optional details" data-i18n-ph="notesPh"></textarea>
+      </label>
+
+      <div class="history" id="historyBlock" hidden>
+        <p class="group-label" data-i18n="history">History</p>
+        <ul class="history-list" id="historyList"></ul>
+      </div>
+
+      <p class="form-error" id="formError" hidden></p>
+      <div class="sheet-actions" id="sheetActions">
+        <button class="primary-btn" id="formSave" data-i18n="save">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Settings sheet -->
+<div class="sheet-overlay" id="settingsOverlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true">
+    <div class="sheet-head">
+      <span></span>
+      <p class="sheet-title" data-i18n="settings">Settings</p>
+      <button class="text-btn primary" id="settingsClose" data-i18n="done">Done</button>
+    </div>
+    <div class="sheet-body">
+      <label class="field">
+        <span data-i18n="businessName">Business name</span>
+        <input id="sBusinessName" type="text" placeholder="Your business name" />
+      </label>
+
+      <label class="field">
+        <span data-i18n="defaultCurrency">Default currency</span>
+        <select id="sCurrency"></select>
+      </label>
+
+      <div class="rates-box" id="ratesBox">
+        <div id="ratesList"></div>
+      </div>
+
+      <div class="field-row" style="align-items:center; gap:8px;">
+        <p class="group-label" data-i18n="reminders" style="margin:0; flex:0 0 auto;">Reminders</p>
+        <input id="sReminderDays" type="number" min="0" max="30" step="1" inputmode="numeric" style="width:56px; flex:0 0 auto; background:var(--bg-soft); border:1px solid var(--line); border-radius:10px; color:var(--text); font-size:14px; font-family:inherit; padding:6px 8px; outline:none; text-align:center;" />
+        <span class="group-label" data-i18n="daysBefore" style="margin:0; flex:0 0 auto;">Days before</span>
+      </div>
+
+      <p class="group-label" data-i18n="appLock">App lock</p>
+      <div id="pinPanel">
+        <div class="field-row">
+          <label class="field grow">
+            <span data-i18n="pin">PIN</span>
+            <input id="sPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" />
+          </label>
+          <label class="field grow">
+            <span data-i18n="confirmPin">Confirm PIN</span>
+            <input id="sPin2" type="password" inputmode="numeric" maxlength="8" autocomplete="off" />
+          </label>
+        </div>
+        <button class="primary-btn" id="pinSave" data-i18n="savePin">Save PIN</button>
+      </div>
+
+      <p class="group-label" data-i18n="backup">Backup &amp; restore</p>
+      <button class="list-btn" id="backupNow">
+        <span data-i18n="backup">Backup &amp; restore</span><span class="chev">›</span>
+      </button>
+      <button class="list-btn" id="exportJson">
+        <span data-i18n="exportJson">Export backup (JSON)</span><span class="chev">›</span>
+      </button>
+      <button class="list-btn" id="exportEncrypted">
+        <span data-i18n="exportEncrypted">Export encrypted backup</span><span class="chev">›</span>
+      </button>
+      <button class="list-btn" id="exportCsv">
+        <span data-i18n="exportCsv">Export spreadsheet (CSV)</span><span class="chev">›</span>
+      </button>
+      <button class="list-btn" id="shareStatement">
+        <span data-i18n="shareStatement">Share statement</span><span class="chev">›</span>
+      </button>
+      <button class="list-btn" id="importBtn">
+        <span data-i18n="importFile">Import from file</span><span class="chev">›</span>
+      </button>
+      <input type="file" id="fileInput" accept=".json,.csv,application/json,text/csv" hidden />
+
+      <p class="group-label" data-i18n="data">Data</p>
+      <button class="list-btn" id="clearAll">
+        <span data-i18n="deleteAll">Delete all cheques</span><span class="chev">›</span>
+      </button>
+      <button class="list-btn" id="trashBtn">
+        <span data-i18n="recentlyDeleted">Recently deleted</span><span class="chev" id="trashCount">›</span>
+      </button>
+      <div class="backup-list" id="trashList" hidden></div>
+      <p class="hint" data-i18n="storageHint">Your cheques are saved to your account. Keep a backup too.</p>
+      <p class="version" data-i18n="version">Cheque Manager Web · version 1.0</p>
+    </div>
+  </div>
+</div>
+
+<!-- Backup & restore sheet -->
+<div class="sheet-overlay" id="backupOverlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true">
+    <div class="sheet-head">
+      <span></span>
+      <p class="sheet-title" data-i18n="backup">Backup &amp; restore</p>
+      <button class="text-btn primary" id="backupClose" data-i18n="done">Done</button>
+    </div>
+    <div class="sheet-body">
+      <button class="primary-btn" id="doBackup" data-i18n="backupNow">Back up now</button>
+      <div class="backup-list" id="backupList"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Filters sheet -->
+<div class="sheet-overlay" id="filterOverlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true">
+    <div class="sheet-head">
+      <button class="text-btn" id="filterReset" data-i18n="reset">Reset</button>
+      <p class="sheet-title" data-i18n="filters">Filters</p>
+      <button class="text-btn primary" id="filterApply" data-i18n="apply">Apply</button>
+    </div>
+    <div class="sheet-body">
+      <label class="field">
+        <span data-i18n="filterBank">Bank</span>
+        <select id="fltBank"></select>
+      </label>
+      <div class="field-row">
+        <label class="field grow">
+          <span data-i18n="fromDate">From date</span>
+          <input id="fltFrom" type="date" />
+        </label>
+        <label class="field grow">
+          <span data-i18n="toDate">To date</span>
+          <input id="fltTo" type="date" />
+        </label>
+      </div>
+      <div class="field-row">
+        <label class="field grow">
+          <span data-i18n="minAmount">Min amount</span>
+          <input id="fltMin" type="text" inputmode="decimal" placeholder="0" />
+        </label>
+        <label class="field grow">
+          <span data-i18n="maxAmount">Max amount</span>
+          <input id="fltMax" type="text" inputmode="decimal" placeholder="∞" />
+        </label>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="sheet-overlay" id="calendarOverlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true">
+    <div class="sheet-head">
+      <button class="text-btn" id="calPrev" data-i18n="prev">‹</button>
+      <p class="sheet-title" id="calTitle">Calendar</p>
+      <button class="text-btn" id="calNext" data-i18n="next">›</button>
+    </div>
+    <div class="sheet-body">
+      <div class="cal-grid" id="calGrid"></div>
+      <div class="cal-detail" id="calDetail"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Info / legal pages overlay -->
+<div class="sheet-overlay" id="infoOverlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true">
+    <div class="sheet-head">
+      <span></span>
+      <p class="sheet-title" id="infoTitle">Info</p>
+      <button class="text-btn primary" id="infoClose" data-i18n="done">Done</button>
+    </div>
+    <div class="sheet-body info-body" id="infoBody"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="currencies.js"></script>
+<script src="core.js"></script>
+  <script src="storage.js"></script>
+  <script src="backups.js"></script>
+  <script src="lock.js"></script>
+  <script src="render.js"></script>
+  <script src="form.js"></script>
+  <script src="io.js"></script>
+  <script src="settings.js"></script>
+  <script src="events.js"></script>
+</body>
+</html>
